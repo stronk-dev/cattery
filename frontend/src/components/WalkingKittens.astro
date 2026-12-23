@@ -55,9 +55,6 @@
   const mainScrollY = () => mainEl.scrollTop;
   const mainViewH = () => mainEl.clientHeight;
 
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion) stage.style.display = 'none';
-
   /* ═══ Config ═══════════════════════════════════════════ */
 
   // Index: 0=Oranje, 1=Zwart, 2=Blauw/Grijs, 3=Lilac, 4=Chocolade, 5=Crème,
@@ -1472,7 +1469,6 @@
   } = {}): KState | null {
     const force = opts.force ?? false;
     const isTama = !!opts.tamagotchi;
-    if (reducedMotion) return null;
 
     // Don't spawn duplicate tamagotchi cats
     if (isTama && onScreenTamagotchi.has(opts.tamagotchi!.id)) return null;
@@ -1610,7 +1606,6 @@
   }
 
   function spawnYarnChase() {
-    if (reducedMotion) return;
     const goRight = Math.random() > 0.5;
     const yPos = mainScrollY() + rand(mainViewH() * 0.4, mainViewH() * 0.75);
     const speed = rand(3.5, 5);
@@ -1649,7 +1644,6 @@
   }
 
   function spawnMamaKittens() {
-    if (reducedMotion) return;
     const goRight = Math.random() > 0.5;
     const yPos = mainScrollY() + rand(mainViewH() * 0.4, mainViewH() * 0.75);
     const speed = rand(1.5, 2.5);
@@ -3673,75 +3667,73 @@
     };
   }
 
-  if (!reducedMotion) {
-    let restTimer = 0;
-    requestAnimationFrame(function gameTick() {
-      tickFoodAttraction();
-      tickSocialBehavior();
-      if (Math.random() < 0.016) updateTamagotchiVisuals();
+  let restTimer = 0;
+  requestAnimationFrame(function gameTick() {
+    tickFoodAttraction();
+    tickSocialBehavior();
+    if (Math.random() < 0.016) updateTamagotchiVisuals();
 
-      // Send "rest" for napping tamagotchi cats every ~10 seconds
-      restTimer++;
-      if (restTimer >= 600) {
-        restTimer = 0;
-        for (const k of cats) {
-          if (k.tamagotchiId && k.behavior === 'nap') {
-            const onScreen = cats.filter(c => c.tamagotchiId).map(c => c.tamagotchiId!);
-            tamagotchi.sendCare(k.tamagotchiId, 'rest' as any, onScreen);
-          }
-        }
-      }
-
-      // Exploring cats: follow the user's viewport / cursor area
+    // Send "rest" for napping tamagotchi cats every ~10 seconds
+    restTimer++;
+    if (restTimer >= 600) {
+      restTimer = 0;
       for (const k of cats) {
-        if (!k.tamagotchiId || k.activity !== 'explore') continue;
-        if (k.behavior !== 'walk' && k.behavior !== 'stalk') continue;
-
-        // Drift toward the visible area (where the user is scrolled to)
-        const viewCenter = mainScrollY() + mainViewH() * 0.5;
-        const distToView = viewCenter - k.y;
-        if (Math.abs(distToView) > mainViewH() * 0.6) {
-          // Cat is off-screen — pull toward viewport
-          k.baseVy += Math.sign(distToView) * 0.02;
-          k.baseVy = Math.max(-1.5, Math.min(1.5, k.baseVy));
-        }
-
-        // Occasionally drift toward cursor
-        if (Math.random() < 0.002 && Math.abs(my - k.y) > 100) {
-          k.baseVy += Math.sign(my - k.y) * 0.3;
-          k.baseVy = Math.max(-1.5, Math.min(1.5, k.baseVy));
+        if (k.tamagotchiId && k.behavior === 'nap') {
+          const onScreen = cats.filter(c => c.tamagotchiId).map(c => c.tamagotchiId!);
+          tamagotchi.sendCare(k.tamagotchiId, 'rest' as any, onScreen);
         }
       }
+    }
 
-      requestAnimationFrame(gameTick);
-    });
+    // Exploring cats: follow the user's viewport / cursor area
+    for (const k of cats) {
+      if (!k.tamagotchiId || k.activity !== 'explore') continue;
+      if (k.behavior !== 'walk' && k.behavior !== 'stalk') continue;
 
-    requestAnimationFrame(tick);
-
-    // Init tamagotchi client, then start spawning
-    tamagotchi.init().then(() => {
-      // Restore previously on-screen cats
-      restoreTamagotchiSession();
-      // High-trust auto-spawn: trusted cats come greet you on page load
-      const trust = tamagotchi.getTrust();
-      if (trust > 40) {
-        const count = trust > 80 ? 2 : 1;
-        const available = tamagotchi.getTamagotchiCats().filter(c => !onScreenTamagotchi.has(c.id));
-        for (let i = 0; i < Math.min(count, available.length); i++) {
-          setTimeout(() => {
-            const cat = available[i];
-            if (cat && !onScreenTamagotchi.has(cat.id)) makeKitten({ tamagotchi: cat, force: true });
-          }, rand(2000, 5000 + i * 2000));
-        }
+      // Drift toward the visible area (where the user is scrolled to)
+      const viewCenter = mainScrollY() + mainViewH() * 0.5;
+      const distToView = viewCenter - k.y;
+      if (Math.abs(distToView) > mainViewH() * 0.6) {
+        // Cat is off-screen — pull toward viewport
+        k.baseVy += Math.sign(distToView) * 0.02;
+        k.baseVy = Math.max(-1.5, Math.min(1.5, k.baseVy));
       }
-      setTimeout(spawnAmbientKitten, 3000);
-      scheduleAmbient();
-    }).catch(() => {
-      // Game server unavailable — fall back to pure ambient
-      setTimeout(spawnAmbientKitten, 3000);
-      scheduleAmbient();
-    });
-  }
+
+      // Occasionally drift toward cursor
+      if (Math.random() < 0.002 && Math.abs(my - k.y) > 100) {
+        k.baseVy += Math.sign(my - k.y) * 0.3;
+        k.baseVy = Math.max(-1.5, Math.min(1.5, k.baseVy));
+      }
+    }
+
+    requestAnimationFrame(gameTick);
+  });
+
+  requestAnimationFrame(tick);
+
+  // Init tamagotchi client, then start spawning
+  tamagotchi.init().then(() => {
+    // Restore previously on-screen cats
+    restoreTamagotchiSession();
+    // High-trust auto-spawn: trusted cats come greet you on page load
+    const trust = tamagotchi.getTrust();
+    if (trust > 40) {
+      const count = trust > 80 ? 2 : 1;
+      const available = tamagotchi.getTamagotchiCats().filter(c => !onScreenTamagotchi.has(c.id));
+      for (let i = 0; i < Math.min(count, available.length); i++) {
+        setTimeout(() => {
+          const cat = available[i];
+          if (cat && !onScreenTamagotchi.has(cat.id)) makeKitten({ tamagotchi: cat, force: true });
+        }, rand(2000, 5000 + i * 2000));
+      }
+    }
+    setTimeout(spawnAmbientKitten, 3000);
+    scheduleAmbient();
+  }).catch(() => {
+    // Game server unavailable — fall back to pure ambient
+    setTimeout(spawnAmbientKitten, 3000);
+    scheduleAmbient();
+  });
 </script>
 
 <style is:global>
